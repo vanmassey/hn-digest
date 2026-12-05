@@ -4,6 +4,7 @@ import html
 import json
 import os
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,8 @@ MODELS_API = "https://models.github.ai/inference/chat/completions"
 MODEL = "openai/gpt-4.1-mini"
 HTTP_TIMEOUT = 20
 MAX_ARTICLE_CHARS = 30_000
+MODEL_MAX_ATTEMPTS = 3
+MODEL_RETRY_DELAY = 1
 
 
 def _read_url(request: Request, timeout: int = HTTP_TIMEOUT) -> str:
@@ -137,10 +140,49 @@ def summarize(article: str, title: str, token: str) -> dict[str, Any]:
         },
         method="POST",
     )
+    for attempt in range(MODEL_MAX_ATTEMPTS):
+        try:
+            response_text = _read_url(request)
+        except HTTPError as exc:
+            if exc.code == 429 or 500 <= exc.code <= 599:
+                if attempt + 1 < MODEL_MAX_ATTEMPTS:
+                    exc.close()
+                    time.sleep(MODEL_RETRY_DELAY * (attempt + 1))
+                    continue
+            response_text = exc.read().decode("utf-8", errors="replace").strip()
+            if not response_text:
+                response_text = str(exc.reason)
+            if token:
+                response_text = response_text.replace(token, "[REDACTED]")
+            response_text = response_text[:1000]
+            raise RuntimeError(
+                f"GitHub Models returned HTTP {exc.code}: {response_text}"
+            ) from exc
+        except (URLError, TimeoutError) as exc:
+            if attempt + 1 < MODEL_MAX_ATTEMPTS:
+                time.sleep(MODEL_RETRY_DELAY * (attempt + 1))
+                continue
+            reason = str(exc.reason if isinstance(exc, URLError) else exc)
+            if token:
+                reason = reason.replace(token, "[REDACTED]")
+            raise RuntimeError(f"GitHub Models transport error: {reason}") from exc
+        except UnicodeDecodeError as exc:
+            raise RuntimeError(
+                "GitHub Models returned a non-UTF-8 API response."
+            ) from exc
+        break
+
+    if not response_text.strip():
+        raise RuntimeError("GitHub Models returned an empty HTTP response.")
     try:
-        result = json.loads(_read_url(request))
-    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f"GitHub Models request failed: {exc}") from exc
+        result = json.loads(response_text)
+    except json.JSONDecodeError as exc:
+        preview = response_text.strip()
+        if token:
+            preview = preview.replace(token, "[REDACTED]")
+        raise RuntimeError(
+            f"GitHub Models returned a non-JSON API response: {preview[:200]}"
+        ) from exc
     return _parse_summary(result)
 
 
