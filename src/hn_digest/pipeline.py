@@ -108,7 +108,7 @@ def _clean_markdown(markdown: str) -> str:
     )
     text = re.sub(r"(?m)^[ \t]*(?:[-|: ]{3,})[ \t]*$", " ", text)
     text = re.sub(
-        r"(?im)^[ \t]*(?:url source|published time|markdown content):[ \t]*.*$",
+        r"(?im)^[ \t]*(?:title|url source|published time|markdown content):[ \t]*.*$",
         " ",
         text,
     )

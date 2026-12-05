@@ -125,9 +125,11 @@ class DigestTests(unittest.TestCase):
         self.assertEqual(article, "# A & B\n\nUse <code> wisely.")
 
     def test_summarize_extracts_ranked_sentences_and_tags_from_markdown(self) -> None:
-        article = """# SQLite Internals
-
+        article = """Title: SQLite Internals
 URL Source: https://example.com/article
+Markdown Content:
+
+# SQLite Internals
 
 SQLite stores each database in a single portable file. Its write-ahead log
 allows readers to continue while a transaction writes changes. The checkpoint
@@ -151,6 +153,8 @@ Unrelated navigation links should not become part of the summary.
             )
         )
         self.assertNotIn("URL Source", summary["summary"])
+        self.assertNotIn("Title:", summary["summary"])
+        self.assertNotIn("SQLite Internals", summary["summary"])
         self.assertIn("sqlite", summary["tags"])
         self.assertIn("database", summary["tags"])
         self.assertTrue(all(tag == tag.lower() for tag in summary["tags"]))
