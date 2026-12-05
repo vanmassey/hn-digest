@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  models: read
 
 concurrency:
   group: hn-digest
@@ -28,7 +27,6 @@ jobs:
       - name: Build digest
         env:
           PYTHONPATH: src
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m hn_digest run
       - name: Commit generated digest
         run: |

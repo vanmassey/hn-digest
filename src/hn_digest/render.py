@@ -67,7 +67,7 @@ def _page(stories: list[dict]) -> str:
   <main>
     <header>
       <h1>HN Digest</h1>
-      <p class="notice">An automated digest experiment. Summaries are AI-generated; read the source.</p>
+      <p class="notice">An automated digest experiment. Summaries extract sentences from each source; read the original.</p>
       <p><a href="feed.xml">Atom feed</a></p>
     </header>
 {content}

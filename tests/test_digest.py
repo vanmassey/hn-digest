@@ -6,7 +6,6 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
-from urllib.error import HTTPError, URLError
 from unittest.mock import patch
 from urllib.request import Request
 from xml.etree import ElementTree as ET
@@ -71,21 +70,6 @@ class DigestTests(unittest.TestCase):
         connection.commit()
         connection.close()
 
-        model_response = {
-            "choices": [
-                {
-                    "message": {
-                        "content": json.dumps(
-                            {
-                                "summary": "Three sentences. About the change. And its impact.",
-                                "takeaways": ["A", "B", "C"],
-                                "tags": ["databases"],
-                            }
-                        )
-                    }
-                }
-            ]
-        }
         replies = [
             json.dumps([101, 102, 103]).encode(),
             json.dumps(
@@ -107,8 +91,11 @@ class DigestTests(unittest.TestCase):
                     "time": 1767323045,
                 }
             ).encode(),
-            b"# Clean article\n\nTechnical content.",
-            json.dumps(model_response).encode(),
+            (
+                b"# SQLite storage\n\nSQLite databases use B-tree indexes to store rows. "
+                b"Query planners select indexes based on predicates. "
+                b"SQLite write-ahead logs allow readers to continue during writes."
+            ),
         ]
         calls: list[Request] = []
 
@@ -116,21 +103,18 @@ class DigestTests(unittest.TestCase):
             calls.append(request)
             return io.BytesIO(replies.pop(0))
 
-        with (
-            patch.dict("os.environ", {"GITHUB_TOKEN": "test-token"}),
-            patch("hn_digest.pipeline.urlopen", side_effect=fake_urlopen),
-        ):
+        with patch("hn_digest.pipeline.urlopen", side_effect=fake_urlopen):
             story = run(self.db_path)
 
         self.assertEqual(story["id"], 102)
         self.assertEqual(len(replies), 0)
-        self.assertEqual(len(calls), 5)
-        self.assertIn("models.github.ai", calls[-1].full_url)
+        self.assertEqual(len(calls), 4)
+        self.assertTrue(all(call.data is None for call in calls))
         connection = connect(self.db_path)
         try:
             stored = list_stories(connection)
             self.assertEqual({row["id"] for row in stored}, {99, 102})
-            self.assertEqual(stored[0]["tags"], ["databases"])
+            self.assertIn("sqlite", stored[0]["tags"])
         finally:
             connection.close()
 
@@ -140,129 +124,41 @@ class DigestTests(unittest.TestCase):
             article = fetch_article("https://example.com", item)
         self.assertEqual(article, "# A & B\n\nUse <code> wisely.")
 
-    def test_summarize_sends_bearer_token_and_returns_validated_summary(self) -> None:
-        response = {
-            "choices": [
-                {
-                    "message": {
-                        "content": json.dumps(
-                            {
-                                "summary": "A concise summary.",
-                                "takeaways": ["One", "Two", "Three"],
-                                "tags": ["Systems"],
-                            }
-                        )
-                    }
-                }
-            ]
-        }
-        calls: list[Request] = []
+    def test_summarize_extracts_ranked_sentences_and_tags_from_markdown(self) -> None:
+        article = """# SQLite Internals
 
-        def fake_urlopen(request: Request, timeout: int = 20) -> io.BytesIO:
-            calls.append(request)
-            return io.BytesIO(json.dumps(response).encode())
+URL Source: https://example.com/article
 
-        with patch("hn_digest.pipeline.urlopen", side_effect=fake_urlopen):
-            summary = summarize("Article text", "Article title", "test-token")
+SQLite stores each database in a single portable file. Its write-ahead log
+allows readers to continue while a transaction writes changes. The checkpoint
+process merges committed pages back into the main database file.
 
-        self.assertEqual(calls[0].get_header("Authorization"), "Bearer test-token")
-        self.assertEqual(
-            summary,
-            {
-                "summary": "A concise summary.",
-                "takeaways": ["One", "Two", "Three"],
-                "tags": ["systems"],
-            },
-        )
-
-    def test_summarize_reports_http_status_and_redacts_token(self) -> None:
-        error = HTTPError(
-            "https://models.github.ai/inference/chat/completions",
-            401,
-            "Unauthorized",
-            {},
-            io.BytesIO(b'{"message":"invalid test-token"}'),
-        )
-        with patch("hn_digest.pipeline.urlopen", side_effect=error):
-            with self.assertRaisesRegex(RuntimeError, r"HTTP 401") as raised:
-                summarize("Article text", "Article title", "test-token")
-
-        self.assertIn('{"message":"invalid [REDACTED]"}', str(raised.exception))
-        self.assertNotIn("test-token", str(raised.exception))
-
-    def test_summarize_retries_rate_limit_and_server_errors(self) -> None:
-        success = {
-            "choices": [
-                {
-                    "message": {
-                        "content": json.dumps(
-                            {
-                                "summary": "A concise summary.",
-                                "takeaways": ["One", "Two", "Three"],
-                                "tags": ["systems"],
-                            }
-                        )
-                    }
-                }
-            ]
-        }
-        responses = [
-            HTTPError(
-                "https://models.github.ai",
-                429,
-                "Too Many Requests",
-                {},
-                io.BytesIO(b""),
-            ),
-            HTTPError(
-                "https://models.github.ai",
-                503,
-                "Unavailable",
-                {},
-                io.BytesIO(b""),
-            ),
-            io.BytesIO(json.dumps(success).encode()),
-        ]
-        with (
-            patch("hn_digest.pipeline.urlopen", side_effect=responses) as urlopen,
-            patch("hn_digest.pipeline.time.sleep") as sleep,
-        ):
-            summary = summarize("Article text", "Article title", "test-token")
-
-        self.assertEqual(summary["summary"], "A concise summary.")
-        self.assertEqual(urlopen.call_count, 3)
-        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1, 2])
-
-    def test_summarize_rejects_empty_and_non_json_responses(self) -> None:
-        responses = (
-            (b"  \n", "empty HTTP response"),
-            (b"<html>oops</html>", "non-JSON API response"),
-        )
-        for body, error_text in responses:
-            with self.subTest(body=body):
-                with patch(
-                    "hn_digest.pipeline.urlopen", return_value=io.BytesIO(body)
-                ):
-                    with self.assertRaisesRegex(RuntimeError, error_text):
-                        summarize("Article text", "Article title", "test-token")
-
-    def test_summarize_distinguishes_transport_and_invalid_model_output(self) -> None:
+The implementation uses Python 3.12 and carefully bounds concurrent writers.
+Unrelated navigation links should not become part of the summary.
+"""
         with patch(
             "hn_digest.pipeline.urlopen",
-            side_effect=URLError("connection refused"),
-        ), patch("hn_digest.pipeline.time.sleep"):
-            with self.assertRaisesRegex(RuntimeError, "transport error"):
-                summarize("Article text", "Article title", "test-token")
-
-        invalid_model_response = {
-            "choices": [{"message": {"content": "not valid model JSON"}}]
-        }
-        with patch(
-            "hn_digest.pipeline.urlopen",
-            return_value=io.BytesIO(json.dumps(invalid_model_response).encode()),
+            side_effect=AssertionError("summarize must not make network calls"),
         ):
-            with self.assertRaisesRegex(RuntimeError, "invalid summary"):
-                summarize("Article text", "Article title", "test-token")
+            summary = summarize(article, "SQLite write-ahead logging")
+
+        self.assertEqual(len(summary["takeaways"]), 3)
+        flattened_article = " ".join(article.split())
+        self.assertTrue(
+            all(
+                " ".join(sentence.split()) in flattened_article
+                for sentence in summary["takeaways"]
+            )
+        )
+        self.assertNotIn("URL Source", summary["summary"])
+        self.assertIn("sqlite", summary["tags"])
+        self.assertIn("database", summary["tags"])
+        self.assertTrue(all(tag == tag.lower() for tag in summary["tags"]))
+
+    def test_summarize_handles_short_text_without_inventing_sentences(self) -> None:
+        summary = summarize("A small technical note.", "Short note")
+        self.assertEqual(summary["summary"], "A small technical note.")
+        self.assertEqual(summary["takeaways"], ["A small technical note."])
 
     def test_render_escapes_html_and_writes_valid_atom_with_latest_25(self) -> None:
         connection = connect(self.db_path)
