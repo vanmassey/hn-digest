@@ -1,0 +1,41 @@
+name: Update digest
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "19 */5 * * *"
+
+permissions:
+  contents: write
+  models: read
+
+concurrency:
+  group: hn-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run tests
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests -v
+      - name: Build digest
+        env:
+          PYTHONPATH: src
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m hn_digest run
+      - name: Commit generated digest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add digest.db docs/index.html docs/feed.xml
+          if ! git diff --cached --quiet; then
+            git commit -m "Update Hacker News digest"
+            git push
+          fi

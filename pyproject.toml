@@ -1,0 +1,9 @@
+[project]
+name = "hn-digest"
+version = "0.1.0"
+description = "A small Hacker News technical news digest"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

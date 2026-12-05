@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A concise, automated digest of technical stories from Hacker News.">
+  <title>HN Digest</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #fff; --fg: #222; --muted: #666; --line: #ddd; --tag: #eef2ff; --link: #0756a5; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #17191c; --fg: #e6e6e6; --muted: #aaa; --line: #383b40; --tag: #252e45; --link: #8ab4f8; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.65 system-ui, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    header { border-bottom: 1px solid var(--line); margin-bottom: 2rem; padding-bottom: 1rem; }
+    h1 { font-size: 2rem; margin: 0; }
+    h2 { font-size: 1.3rem; line-height: 1.35; margin: .25rem 0; }
+    a { color: var(--link); }
+    .notice, .meta, .discussion { color: var(--muted); font-size: .9rem; }
+    .notice { margin: .3rem 0; }
+    .story { border-bottom: 1px solid var(--line); padding: 1rem 0 1.5rem; }
+    .meta, .tags { margin: 0; }
+    .tag { background: var(--tag); border-radius: 999px; display: inline-block; font-size: .8rem; margin: .25rem .25rem .25rem 0; padding: .05rem .6rem; }
+    ul { padding-left: 1.4rem; }
+    .empty { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>HN Digest</h1>
+      <p class="notice">An automated digest experiment. Summaries are AI-generated; read the source.</p>
+      <p><a href="feed.xml">Atom feed</a></p>
+    </header>
+<p class="empty">No stories yet. Check back after the next run.</p>
+  </main>
+</body>
+</html>
