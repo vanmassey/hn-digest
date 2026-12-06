@@ -5,6 +5,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from hn_digest.redact import redact_text, redact_value
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS stories (
@@ -47,6 +49,17 @@ def connect(path: str | Path) -> sqlite3.Connection:
     connection = sqlite3.connect(db_path)
     connection.row_factory = sqlite3.Row
     connection.executescript(SCHEMA)
+    columns = ("title", "url", "hn_url", "author", "published_at", "fetched_at", "article", "summary", "takeaways", "tags")
+    changed = False
+    for row in connection.execute("SELECT id, " + ", ".join(columns) + " FROM stories"):
+        values = [redact_text(value) if isinstance(value, str) else value for value in row[1:]]
+        if tuple(values) != tuple(row[1:]):
+            assignments = ", ".join(f"{column} = ?" for column in columns)
+            connection.execute(f"UPDATE stories SET {assignments} WHERE id = ?", (*values, row[0]))
+            changed = True
+    if changed:
+        connection.commit()
+        connection.execute("VACUUM")
     return connection
 
 
@@ -65,6 +78,7 @@ def story_exists(
 
 
 def save_story(connection: sqlite3.Connection, story: dict[str, Any]) -> None:
+    story = redact_value(story)
     connection.execute(
         """
         INSERT INTO stories (

@@ -43,6 +43,33 @@ class DigestTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.tempdir.cleanup()
 
+    def test_secret_like_story_text_is_redacted_on_insert_and_existing_database_open(self) -> None:
+        from hn_digest.redact import redact_text
+
+        secret = "AKID" + "A" * 32
+        self.assertNotIn(secret, redact_text(f"example {secret} remains private"))
+        self.assertIn("[redacted credential]", redact_text(f"example {secret}"))
+
+        connection = connect(self.db_path)
+        story = sample_story()
+        story["article"] = f"article includes {secret}"
+        story["summary"] = f"summary includes {secret}"
+        save_story(connection, story)
+        connection.commit()
+        self.assertNotIn(secret, connection.execute("SELECT article FROM stories").fetchone()[0])
+        connection.close()
+
+        # Simulate an older database row written before the sanitizer existed.
+        raw = sqlite3.connect(self.db_path)
+        raw.execute("UPDATE stories SET article = ? WHERE id = ?", (f"old text {secret}", story["id"]))
+        raw.commit()
+        raw.close()
+        migrated = connect(self.db_path)
+        self.assertNotIn(secret, migrated.execute("SELECT article FROM stories").fetchone()[0])
+        self.assertIn("[redacted credential]", migrated.execute("SELECT article FROM stories").fetchone()[0])
+        migrated.close()
+        self.assertNotIn(secret.encode(), self.db_path.read_bytes())
+
     def test_database_deduplicates_by_story_id_and_url_and_indexes_fts(self) -> None:
         connection = connect(self.db_path)
         try:
