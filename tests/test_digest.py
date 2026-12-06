@@ -134,9 +134,10 @@ Markdown Content:
 
 ![Promotional banner](https://example.com/banner.png)
 Sign up
-Reach out
+Need support, got feedback, or want to contribute? Reach out to us!
 Cookie settings
 - Subscribe
+*   ## Slack
 
 SQLite stores each database in a single portable [file](https://example.com/file).
 Its write-ahead log allows readers to continue while a transaction writes changes.
@@ -172,6 +173,7 @@ Unrelated navigation links should not become part of the summary.
         self.assertNotIn("Reach out", extracted)
         self.assertNotIn("Cookie settings", extracted)
         self.assertNotIn("Subscribe", extracted)
+        self.assertNotIn("Slack", extracted)
         self.assertNotIn("SQLite Internals", extracted)
         self.assertTrue(
             all(

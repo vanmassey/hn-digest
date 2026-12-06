@@ -39,7 +39,7 @@ _STOP_WORDS = frozenset(
 _WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9+#.-]*|\d+(?:\.\d+)*")
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9“\"'(])")
 _UI_FOOTER_RE = re.compile(
-    r"(?i)^\s*(?:[-*+]\s*)?(?:sign\s+up|reach\s+out|cookies?\b|subscribe\b)"
+    r"(?i)\b(?:sign\s+up|reach\s+out|cookies?\b|subscribe\b)"
 )
 
 
@@ -102,7 +102,11 @@ def _clean_markdown(markdown: str) -> str:
         " ",
         text,
     )
-    text = re.sub(r"(?m)^[ \t]*#{1,6}[ \t]+.*$", " ", text)
+    text = re.sub(
+        r"(?m)^[ \t]*(?:[-*+][ \t]+)?#{1,6}[ \t]+.*$",
+        " ",
+        text,
+    )
     text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)(?=[A-Za-z0-9])", r"\1 ", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
