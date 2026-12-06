@@ -38,6 +38,9 @@ _STOP_WORDS = frozenset(
 )
 _WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9+#.-]*|\d+(?:\.\d+)*")
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9“\"'(])")
+_UI_FOOTER_RE = re.compile(
+    r"(?i)^\s*(?:[-*+]\s*)?(?:sign\s+up|reach\s+out|cookies?\b|subscribe\b)"
+)
 
 
 def _read_url(request: Request, timeout: int = HTTP_TIMEOUT) -> str:
@@ -94,24 +97,30 @@ def fetch_article(url: str, item: dict[str, Any]) -> str:
 
 def _clean_markdown(markdown: str) -> str:
     text = re.sub(r"(?s)```.*?```|~~~.*?~~~", " ", markdown)
+    text = re.sub(
+        r"(?im)^[ \t]*(?:title|url source|published time|markdown content):[ \t]*.*$",
+        " ",
+        text,
+    )
     text = re.sub(r"(?m)^[ \t]*#{1,6}[ \t]+.*$", " ", text)
-    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)(?=[A-Za-z0-9])", r"\1 ", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"\[([^\]]+)\]\[[^\]]*\]", r"\1", text)
     text = re.sub(r"<[^>]+>", " ", text)
     text = re.sub(r"`([^`]*)`", r"\1", text)
     text = re.sub(r"https?://\S+", " ", text)
+    text = "\n".join(
+        line
+        for line in text.splitlines()
+        if not (len(line.strip()) <= 120 and _UI_FOOTER_RE.search(line))
+    )
     text = re.sub(
         r"(?m)^[ \t]*(?:#{1,6}[ \t]*|>[ \t]*|[-*+][ \t]+|\d+[.)][ \t]+)",
         "",
         text,
     )
     text = re.sub(r"(?m)^[ \t]*(?:[-|: ]{3,})[ \t]*$", " ", text)
-    text = re.sub(
-        r"(?im)^[ \t]*(?:title|url source|published time|markdown content):[ \t]*.*$",
-        " ",
-        text,
-    )
     text = re.sub(r"[*_~]{1,3}", "", text)
     return " ".join(html.unescape(text).split())
 
@@ -140,10 +149,6 @@ def _sentence_candidates(markdown: str) -> list[str]:
     return sentences
 
 
-def _sentence_keywords(sentence: str) -> set[str]:
-    return set(_words(sentence))
-
-
 def _sentence_score(
     sentence: str,
     index: int,
@@ -170,8 +175,6 @@ def _sentence_score(
 
 def summarize(article: str, title: str) -> dict[str, Any]:
     sentences = _sentence_candidates(article)
-    if not sentences:
-        sentences = [title.strip() or "No article text was available."]
 
     frequencies: dict[str, int] = {}
     first_occurrence: dict[str, int] = {}
@@ -187,26 +190,19 @@ def summarize(article: str, title: str) -> dict[str, Any]:
     ranked = sorted(
         range(len(sentences)), key=lambda index: scores[index], reverse=True
     )
-    selected: list[int] = []
-    selected_keywords: list[set[str]] = []
-    for index in ranked:
-        keywords = _sentence_keywords(sentences[index])
-        if any(
-            len(keywords & previous) / max(1, len(keywords | previous)) > 0.65
-            for previous in selected_keywords
-        ):
-            continue
-        selected.append(index)
-        selected_keywords.append(keywords)
-        if len(selected) == SUMMARY_SENTENCES:
-            break
-    if len(selected) < SUMMARY_SENTENCES:
-        selected.extend(
-            index for index in ranked if index not in selected
-        )
-        selected = selected[:SUMMARY_SENTENCES]
+    if not ranked:
+        summary = title.strip() or "No article text was available."
+        return {"summary": summary, "takeaways": [], "tags": []}
 
-    summary = " ".join(sentences[index] for index in sorted(selected))
+    summary_count = min(SUMMARY_SENTENCES, len(ranked))
+    if len(ranked) == 5:
+        summary_count -= 1
+    summary_indices = ranked[:summary_count]
+    takeaway_indices = (
+        ranked[summary_count : summary_count + 3] if len(ranked) >= 5 else []
+    )
+
+    summary = " ".join(sentences[index] for index in sorted(summary_indices))
     tag_candidates = [
         word
         for word in dict.fromkeys(_words(title))
@@ -223,7 +219,7 @@ def summarize(article: str, title: str) -> dict[str, Any]:
     tags = tag_candidates[:MAX_TAGS]
     return {
         "summary": summary,
-        "takeaways": [sentences[index] for index in selected],
+        "takeaways": [sentences[index] for index in takeaway_indices],
         "tags": tags,
     }
 

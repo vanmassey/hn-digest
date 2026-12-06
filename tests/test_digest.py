@@ -127,13 +127,21 @@ class DigestTests(unittest.TestCase):
     def test_summarize_extracts_ranked_sentences_and_tags_from_markdown(self) -> None:
         article = """Title: SQLite Internals
 URL Source: https://example.com/article
+Published Time: 2026-12-05T12:00:00Z
 Markdown Content:
 
 # SQLite Internals
 
-SQLite stores each database in a single portable file. Its write-ahead log
-allows readers to continue while a transaction writes changes. The checkpoint
-process merges committed pages back into the main database file.
+![Promotional banner](https://example.com/banner.png)
+Sign up
+Reach out
+Cookie settings
+- Subscribe
+
+SQLite stores each database in a single portable [file](https://example.com/file).
+Its write-ahead log allows readers to continue while a transaction writes changes.
+The checkpoint [process](https://example.com/checkpoint)merges committed pages
+back into the main database file.
 
 The implementation uses Python 3.12 and carefully bounds concurrent writers.
 Unrelated navigation links should not become part of the summary.
@@ -145,16 +153,32 @@ Unrelated navigation links should not become part of the summary.
             summary = summarize(article, "SQLite write-ahead logging")
 
         self.assertEqual(len(summary["takeaways"]), 3)
-        flattened_article = " ".join(article.split())
+        extracted = f"{summary['summary']} {' '.join(summary['takeaways'])}"
+        self.assertIn(
+            "SQLite stores each database in a single portable file.",
+            extracted,
+        )
+        self.assertIn(
+            "The checkpoint process merges committed pages back into the main "
+            "database file.",
+            extracted,
+        )
+        self.assertNotIn("URL Source", extracted)
+        self.assertNotIn("Title:", extracted)
+        self.assertNotIn("Published Time", extracted)
+        self.assertNotIn("Promotional banner", extracted)
+        self.assertNotIn("banner.png", extracted)
+        self.assertNotIn("Sign up", extracted)
+        self.assertNotIn("Reach out", extracted)
+        self.assertNotIn("Cookie settings", extracted)
+        self.assertNotIn("Subscribe", extracted)
+        self.assertNotIn("SQLite Internals", extracted)
         self.assertTrue(
             all(
-                " ".join(sentence.split()) in flattened_article
-                for sentence in summary["takeaways"]
+                takeaway not in summary["summary"]
+                for takeaway in summary["takeaways"]
             )
         )
-        self.assertNotIn("URL Source", summary["summary"])
-        self.assertNotIn("Title:", summary["summary"])
-        self.assertNotIn("SQLite Internals", summary["summary"])
         self.assertIn("sqlite", summary["tags"])
         self.assertIn("database", summary["tags"])
         self.assertTrue(all(tag == tag.lower() for tag in summary["tags"]))
@@ -162,7 +186,14 @@ Unrelated navigation links should not become part of the summary.
     def test_summarize_handles_short_text_without_inventing_sentences(self) -> None:
         summary = summarize("A small technical note.", "Short note")
         self.assertEqual(summary["summary"], "A small technical note.")
-        self.assertEqual(summary["takeaways"], ["A small technical note."])
+        self.assertEqual(summary["takeaways"], [])
+
+        four_sentences = summarize(
+            "The first sentence describes storage. The second explains reads. "
+            "The third covers writes. The fourth discusses recovery.",
+            "Storage notes",
+        )
+        self.assertEqual(four_sentences["takeaways"], [])
 
     def test_render_escapes_html_and_writes_valid_atom_with_latest_25(self) -> None:
         connection = connect(self.db_path)
