@@ -253,5 +253,79 @@ Unrelated navigation links should not become part of the summary.
         )
 
 
+    def test_redacts_all_supported_credential_families(self) -> None:
+        from hn_digest.redact import redact_text
+
+        credentials = (
+            "AKID" + "A" * 32,
+            "AKIA" + "B" * 16,
+            "ASIA" + "C" * 16,
+            "ghp_" + "D" * 24,
+            "gho_" + "E" * 24,
+            "ghu_" + "F" * 24,
+            "ghs_" + "G" * 24,
+            "ghr_" + "H" * 24,
+            "github_pat_" + "I" * 24,
+            "AIza" + "J" * 35,
+        )
+        for credential in credentials:
+            with self.subTest(prefix=credential[:8]):
+                cleaned = redact_text(f"before {credential} after")
+                self.assertNotIn(credential, cleaned)
+                self.assertIn("[redacted credential]", cleaned)
+        self.assertEqual(
+            redact_text("ordinary text and a short AKIA123 value"),
+            "ordinary text and a short AKIA123 value",
+        )
+
+    def test_redacts_nested_values_without_changing_non_string_values(self) -> None:
+        from hn_digest.redact import redact_value
+
+        secret = "ghp_" + "K" * 24
+        value = {
+            "summary": f"contains {secret}",
+            "items": [f"nested {secret}", 17, None],
+            "pair": (f"tuple {secret}", True),
+        }
+        cleaned = redact_value(value)
+        self.assertNotIn(secret, repr(cleaned))
+        self.assertEqual(cleaned["items"][1:], [17, None])
+        self.assertEqual(cleaned["pair"][1], True)
+        self.assertIsInstance(cleaned["pair"], tuple)
+
+    def test_redacted_story_fields_never_reach_generated_public_outputs(self) -> None:
+        secret = "AIza" + "L" * 35
+        story = sample_story(
+            title=f"Headline {secret}",
+            url=f"https://example.com/article?key={secret}",
+        )
+        story["author"] = f"author-{secret}"
+        story["article"] = f"Article body mentions {secret}"
+        story["summary"] = f"Summary mentions {secret}"
+        story["takeaways"] = [f"Takeaway mentions {secret}"]
+        story["tags"] = [f"tag-{secret}"]
+
+        connection = connect(self.db_path)
+        try:
+            save_story(connection, story)
+            connection.commit()
+            stored = list_stories(connection)[0]
+            for field in ("title", "url", "author", "article", "summary"):
+                self.assertNotIn(secret, stored[field])
+                self.assertIn("[redacted credential]", stored[field])
+            self.assertNotIn(secret, repr(stored["takeaways"]))
+            self.assertNotIn(secret, repr(stored["tags"]))
+        finally:
+            connection.close()
+
+        docs_path = self.root / "public"
+        render(self.db_path, docs_path)
+        for filename in ("index.html", "feed.xml"):
+            output = (docs_path / filename).read_text(encoding="utf-8")
+            self.assertNotIn(secret, output)
+            self.assertIn("[redacted credential]", output)
+
+
+
 if __name__ == "__main__":
     unittest.main()
