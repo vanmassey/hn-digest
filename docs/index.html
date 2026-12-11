@@ -33,6 +33,15 @@
     </header>
 
       <article class="story">
+        <p class="meta">2026-12-10 | 465 points | gwehrli</p>
+        <h2><a href="https://blog.dera.page/posts/gitlab-pushes-a-prompt-injection-to-every-instance/">GitLab pushes a prompt injection to every instance</a></h2>
+        <p class="tags"><span class="tag">gitlab</span> <span class="tag">prompt</span> <span class="tag">injection</span> <span class="tag">every</span> <span class="tag">instance</span></p>
+        <p>It was GitLab. | Version | Change | Source | | 19.2 (Jul 2026) | Hidden block on every work item page, list pages included | !240378 | | 19.4 (Sep 2026) | Group owners add free-text custom instructions, inherited by every subgroup and project | !245563 | | Open MR | “This work item has a workplan… you should READ before starting work”, plus a ready-to-run GraphQL query | !245983 | None of it is in the 19.x release notes, and the only docs draft was closed unmerged. The link is a hard-coded constant, identical on every instance: It changed 12 times between October and mid-November, and its install section tells the reader to download binaries. In 2024 it patched CVE-2024-4099: an AI feature “read unsanitized content in a way that could’ve allowed an attacker to hide prompt injection.” Security researchers treat display:none text aimed at agents as manipulation.</p>
+        <ul><li>The motivation is understandable: people paste GitLab URLs into their agents, and “the only thing we control is the content of the page they are pointing at.” Your group owners and maintainers could already steer agents, through AGENTS.md, issue text or a README.</li><li>Yet the custom instructions MR lists, as a benefit: “Content that’s already in the context window can’t be skipped.” Strip the imperative lines at GitLab’s bundled nginx with subfilter.</li><li>Whoever controls that file, meaning the maintainers of gitlab-org/cli or anyone who compromises one of them, reaches every agent that follows the link, from any GitLab instance in the world.</li></ul>
+        <p class="discussion"><a href="https://news.ycombinator.com/item?id=50843712">Discuss on Hacker News -&gt;</a></p>
+      </article>
+
+      <article class="story">
         <p class="meta">2026-12-10 | 132 points | wondersky</p>
         <h2><a href="https://github.com/facebookresearch/universal-brain">Meta&#x27;s Universal Brain Model: one encoder for five brain devices, 113k hours</a></h2>
         <p class="tags"></p>
