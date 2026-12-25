@@ -33,6 +33,15 @@
     </header>
 
       <article class="story">
+        <p class="meta">2026-12-25 | 236 points | aendruk</p>
+        <h2><a href="https://discourse.nixos.org/t/found-a-backdoor-on-my-nixos-laptop-disguised-as-a-nix-update-service/80793">Found a backdoor on my NixOS laptop</a></h2>
+        <p class="tags"><span class="tag">found</span> <span class="tag">backdoor</span> <span class="tag">nixos</span> <span class="tag">laptop</span> <span class="tag">home-manager</span></p>
+        <p>Hi everyone, It seems that I’ve found a backdoor program on my NixOS laptop: /.local/share/nix/nix-update — a 12 MB Go binary /.config/systemd/user/nix-update.service /.config/systemd/user/nix-update.timer These files are not managed by my home-manager (not symlinks). I had deepseek do the reverse engineering, and it concludes that: It’s a heavily customized build of ligolo-ng (reverse-tunnel / pivoting tool), with: garble obfuscation (buildinfo stripped, module path mangled to github.com/kDNkzoAkg/HnDBPpdeA, hardcoded C2 domain encrypted at rest) uTLS / uQUIC TLS+QUIC fingerprint mimicry (refraction-networking, gaukas/clienthellod) post-quantum crypto (kyber/dilithium/mldsa via cloudflare/circl) gopacket TUN, hashicorp/yamux, coder/websocket, msgpack protocol features: file upload/download, remote exec (os/exec), port-forwarding (“Listener” packets) — i.e. full pivoting + RCE C2: pytorch-models-cdn.com / 139[.]180[.]189[.]72 (Singapore Vultr). I had the agent compile a complete timeline (of course, I can’t be sure if it’s accurate; for example, the backdoor might have simply deleted and updated itself at this point): However, this happened on October 22nd (all times mentioned are UTC+8, consistent with the git repository time).</p>
+        <ul><li>Based on these clues, if the backdoor was indeed introduced at October 22nd, I’m more inclined to believe it entered from the outside in some way, rather than originating from my home-manager or NixOS configuration.</li><li>However, no actual NUR packages are referenced (I used to publish some of my packages in NUR, hence the reference, but later I published them directly in separate GitHub repositories; I just haven’t removed the input).</li><li>I checked the Nixos records, and I didn’t perform any switch operations that day: The more suspicious home-manager generation has already been garbage collected.</li></ul>
+        <p class="discussion"><a href="https://news.ycombinator.com/item?id=51050196">Discuss on Hacker News -&gt;</a></p>
+      </article>
+
+      <article class="story">
         <p class="meta">2026-12-25 | 95 points | nithinbekal</p>
         <h2><a href="https://nithinbekal.com/posts/ruby-4-1/">What&#x27;s New in Ruby 4.1</a></h2>
         <p class="tags"></p>
